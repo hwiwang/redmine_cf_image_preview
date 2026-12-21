@@ -147,6 +147,20 @@ table.issues .cf-image-preview-caption {
   background: #fff;
 }
 
+.cf-lightbox-pdf {
+  width: 84vw;
+  height: 82vh;
+  border: none;
+  border-radius: 4px;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+  background: #fff;
+}
+
+.cf-lightbox-img[hidden],
+.cf-lightbox-pdf[hidden] {
+  display: none;
+}
+
 .cf-lightbox-title {
   margin-top: 12px;
   color: #e2e8f0;

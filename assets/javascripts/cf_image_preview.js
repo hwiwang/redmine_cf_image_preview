@@ -8,10 +8,15 @@
   var cfLightboxEnabled = !scriptEl || scriptEl.getAttribute('data-cf-lightbox') !== '0';
   var attachmentLightboxEnabled = !scriptEl || scriptEl.getAttribute('data-attachment-lightbox') !== '0';
 
+  var IMAGE_EXT_RE = /\.(jpe?g|jpe|jfif|png|gif|bmp|webp|avif|svg|ico|tiff?|heic|heif)$/i;
+  var PDF_EXT_RE = /\.pdf$/i;
+
   var overlay = null;
   var imgEl = null;
+  var pdfEl = null;
   var titleEl = null;
   var counterEl = null;
+  var openTabEl = null;
   var downloadEl = null;
   var prevBtn = null;
   var nextBtn = null;
@@ -43,6 +48,23 @@
     return null;
   }
 
+  function detectMediaType(filename, src) {
+    var pathname = '';
+    try {
+      pathname = decodeURIComponent(new URL(src, window.location.origin).pathname);
+    } catch (_err) {
+      pathname = src || '';
+    }
+
+    if (PDF_EXT_RE.test(filename || '') || PDF_EXT_RE.test(pathname)) {
+      return 'pdf';
+    }
+    if (IMAGE_EXT_RE.test(filename || '') || IMAGE_EXT_RE.test(pathname)) {
+      return 'image';
+    }
+    return null;
+  }
+
   function extractItem(link) {
     if (!link) {
       return null;
@@ -55,6 +77,7 @@
       }
       return {
         link: link,
+        type: 'image',
         src: fullSrc,
         filename: link.getAttribute('data-filename') || link.getAttribute('title') || ''
       };
@@ -75,8 +98,15 @@
           name = '';
         }
       }
+
+      var mediaType = detectMediaType(name, attachmentSrc);
+      if (!mediaType) {
+        return null;
+      }
+
       return {
         link: link,
+        type: mediaType,
         src: attachmentSrc,
         filename: name
       };
@@ -125,6 +155,12 @@
     counterEl = document.createElement('span');
     counterEl.className = 'cf-lightbox-counter';
 
+    openTabEl = document.createElement('a');
+    openTabEl.className = 'cf-lightbox-btn';
+    openTabEl.textContent = 'Open';
+    openTabEl.target = '_blank';
+    openTabEl.rel = 'noopener noreferrer';
+
     downloadEl = document.createElement('a');
     downloadEl.className = 'cf-lightbox-btn';
     downloadEl.textContent = 'Download';
@@ -138,6 +174,7 @@
     closeBtn.addEventListener('click', closeLightbox);
 
     toolbar.appendChild(counterEl);
+    toolbar.appendChild(openTabEl);
     toolbar.appendChild(downloadEl);
     toolbar.appendChild(closeBtn);
 
@@ -162,6 +199,12 @@
     imgEl = document.createElement('img');
     imgEl.className = 'cf-lightbox-img';
     imgEl.alt = '';
+    imgEl.hidden = true;
+
+    pdfEl = document.createElement('iframe');
+    pdfEl.className = 'cf-lightbox-pdf';
+    pdfEl.title = 'PDF Preview';
+    pdfEl.hidden = true;
 
     titleEl = document.createElement('div');
     titleEl.className = 'cf-lightbox-title';
@@ -169,6 +212,7 @@
     overlay.appendChild(toolbar);
     overlay.appendChild(prevBtn);
     overlay.appendChild(imgEl);
+    overlay.appendChild(pdfEl);
     overlay.appendChild(nextBtn);
     overlay.appendChild(titleEl);
 
@@ -187,9 +231,22 @@
       return;
     }
 
-    imgEl.src = item.src;
-    imgEl.alt = item.filename || '';
+    if (item.type === 'pdf') {
+      imgEl.hidden = true;
+      imgEl.removeAttribute('src');
+      pdfEl.hidden = false;
+      pdfEl.src = item.src;
+      pdfEl.title = item.filename || 'PDF Preview';
+    } else {
+      pdfEl.hidden = true;
+      pdfEl.removeAttribute('src');
+      imgEl.hidden = false;
+      imgEl.src = item.src;
+      imgEl.alt = item.filename || '';
+    }
+
     titleEl.textContent = item.filename || '';
+    openTabEl.href = item.src;
     downloadEl.href = item.src;
     if (item.filename) {
       downloadEl.setAttribute('download', item.filename);
@@ -240,7 +297,10 @@
       return;
     }
     overlay.hidden = true;
+    imgEl.hidden = true;
     imgEl.removeAttribute('src');
+    pdfEl.hidden = true;
+    pdfEl.removeAttribute('src');
     galleryItems = [];
     currentIndex = -1;
   }

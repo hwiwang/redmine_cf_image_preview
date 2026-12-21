@@ -4,7 +4,7 @@ Redmine::Plugin.register :redmine_cf_image_preview do
   name 'Redmine Custom Field Image Preview'
   author 'hwiwang'
   description 'Render inline image previews for Attachment-type custom fields with optional lightbox viewer.'
-  version '1.1.0'
+  version '1.1.1'
   url ['https://github.com', 'hwiwang', 'redmine_cf_image_preview'].join('/')
   author_url 'https://github.com/hwiwang'
   requires_redmine version_or_higher: '5.0'
