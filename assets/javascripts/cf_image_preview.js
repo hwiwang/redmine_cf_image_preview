@@ -1,10 +1,112 @@
 (function () {
   'use strict';
 
+  var scriptEl =
+    document.currentScript ||
+    document.querySelector('script[src*="cf_image_preview"]');
+
+  var cfLightboxEnabled = !scriptEl || scriptEl.getAttribute('data-cf-lightbox') !== '0';
+  var attachmentLightboxEnabled = !scriptEl || scriptEl.getAttribute('data-attachment-lightbox') !== '0';
+
   var overlay = null;
   var imgEl = null;
   var titleEl = null;
+  var counterEl = null;
   var downloadEl = null;
+  var prevBtn = null;
+  var nextBtn = null;
+
+  var galleryItems = [];
+  var currentIndex = -1;
+
+  function resolveAttachmentFullSrc(link) {
+    var href = link.getAttribute('href');
+    if (!href) {
+      return null;
+    }
+
+    try {
+      var url = new URL(href, window.location.origin);
+      if (/\/attachments\/download\/\d+/.test(url.pathname)) {
+        return url.href;
+      }
+
+      var match = url.pathname.match(/^(.*\/attachments\/)(\d+)(\/.*)?$/);
+      if (match) {
+        url.pathname = match[1] + 'download/' + match[2] + (match[3] || '');
+        return url.href;
+      }
+    } catch (_err) {
+      return null;
+    }
+
+    return null;
+  }
+
+  function extractItem(link) {
+    if (!link) {
+      return null;
+    }
+
+    if (cfLightboxEnabled && link.matches('a.cf-image-preview-link[data-cf-lightbox="1"]')) {
+      var fullSrc = link.getAttribute('data-full-src');
+      if (!fullSrc) {
+        return null;
+      }
+      return {
+        link: link,
+        src: fullSrc,
+        filename: link.getAttribute('data-filename') || link.getAttribute('title') || ''
+      };
+    }
+
+    if (attachmentLightboxEnabled && link.matches('.attachments .thumbnails a') && link.querySelector('img')) {
+      var attachmentSrc = resolveAttachmentFullSrc(link);
+      if (!attachmentSrc) {
+        return null;
+      }
+      var thumbImg = link.querySelector('img');
+      var name = link.getAttribute('title') || (thumbImg && thumbImg.getAttribute('alt')) || '';
+      if (!name) {
+        try {
+          var parts = new URL(attachmentSrc, window.location.origin).pathname.split('/');
+          name = decodeURIComponent(parts[parts.length - 1] || '');
+        } catch (_err) {
+          name = '';
+        }
+      }
+      return {
+        link: link,
+        src: attachmentSrc,
+        filename: name
+      };
+    }
+
+    return null;
+  }
+
+  function collectGalleryItems() {
+    var selectors = [];
+    if (cfLightboxEnabled) {
+      selectors.push('a.cf-image-preview-link[data-cf-lightbox="1"]');
+    }
+    if (attachmentLightboxEnabled) {
+      selectors.push('.attachments .thumbnails a');
+    }
+    if (selectors.length === 0) {
+      return [];
+    }
+
+    var links = document.querySelectorAll(selectors.join(', '));
+    var items = [];
+    for (var i = 0; i < links.length; i += 1) {
+      var item = extractItem(links[i]);
+      if (item) {
+        items.push(item);
+      }
+    }
+    return items;
+  }
 
   function ensureOverlay() {
     if (overlay) {
@@ -20,6 +122,9 @@
     var toolbar = document.createElement('div');
     toolbar.className = 'cf-lightbox-toolbar';
 
+    counterEl = document.createElement('span');
+    counterEl.className = 'cf-lightbox-counter';
+
     downloadEl = document.createElement('a');
     downloadEl.className = 'cf-lightbox-btn';
     downloadEl.textContent = 'Download';
@@ -32,8 +137,27 @@
     closeBtn.setAttribute('aria-label', 'Close');
     closeBtn.addEventListener('click', closeLightbox);
 
+    toolbar.appendChild(counterEl);
     toolbar.appendChild(downloadEl);
     toolbar.appendChild(closeBtn);
+
+    prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'cf-lightbox-nav cf-lightbox-prev';
+    prevBtn.textContent = '‹';
+    prevBtn.setAttribute('aria-label', 'Previous');
+    prevBtn.addEventListener('click', function () {
+      stepGallery(-1);
+    });
+
+    nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'cf-lightbox-nav cf-lightbox-next';
+    nextBtn.textContent = '›';
+    nextBtn.setAttribute('aria-label', 'Next');
+    nextBtn.addEventListener('click', function () {
+      stepGallery(1);
+    });
 
     imgEl = document.createElement('img');
     imgEl.className = 'cf-lightbox-img';
@@ -43,7 +167,9 @@
     titleEl.className = 'cf-lightbox-title';
 
     overlay.appendChild(toolbar);
+    overlay.appendChild(prevBtn);
     overlay.appendChild(imgEl);
+    overlay.appendChild(nextBtn);
     overlay.appendChild(titleEl);
 
     overlay.addEventListener('click', function (event) {
@@ -55,16 +181,58 @@
     document.body.appendChild(overlay);
   }
 
-  function openLightbox(src, filename) {
-    ensureOverlay();
-    imgEl.src = src;
-    imgEl.alt = filename || '';
-    titleEl.textContent = filename || '';
-    downloadEl.href = src;
-    if (filename) {
-      downloadEl.setAttribute('download', filename);
+  function renderCurrentItem() {
+    var item = galleryItems[currentIndex];
+    if (!item) {
+      return;
     }
+
+    imgEl.src = item.src;
+    imgEl.alt = item.filename || '';
+    titleEl.textContent = item.filename || '';
+    downloadEl.href = item.src;
+    if (item.filename) {
+      downloadEl.setAttribute('download', item.filename);
+    } else {
+      downloadEl.setAttribute('download', '');
+    }
+
+    var multi = galleryItems.length > 1;
+    prevBtn.hidden = !multi;
+    nextBtn.hidden = !multi;
+    counterEl.hidden = !multi;
+    if (multi) {
+      counterEl.textContent = (currentIndex + 1) + ' / ' + galleryItems.length;
+    }
+  }
+
+  function openLightboxForLink(link, fallbackItem) {
+    ensureOverlay();
+    galleryItems = collectGalleryItems();
+    currentIndex = -1;
+
+    for (var i = 0; i < galleryItems.length; i += 1) {
+      if (galleryItems[i].link === link) {
+        currentIndex = i;
+        break;
+      }
+    }
+
+    if (currentIndex === -1) {
+      galleryItems = [fallbackItem];
+      currentIndex = 0;
+    }
+
+    renderCurrentItem();
     overlay.hidden = false;
+  }
+
+  function stepGallery(delta) {
+    if (!overlay || overlay.hidden || galleryItems.length <= 1) {
+      return;
+    }
+    currentIndex = (currentIndex + delta + galleryItems.length) % galleryItems.length;
+    renderCurrentItem();
   }
 
   function closeLightbox() {
@@ -73,29 +241,50 @@
     }
     overlay.hidden = true;
     imgEl.removeAttribute('src');
+    galleryItems = [];
+    currentIndex = -1;
   }
 
   document.addEventListener('click', function (event) {
-    var link = event.target.closest('a.cf-image-preview-link[data-cf-lightbox="1"]');
-    if (!link) {
-      return;
-    }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
       return;
     }
 
-    var fullSrc = link.getAttribute('data-full-src');
-    if (!fullSrc) {
+    var target = event.target;
+    if (!target || typeof target.closest !== 'function') {
+      return;
+    }
+
+    var link =
+      (cfLightboxEnabled && target.closest('a.cf-image-preview-link[data-cf-lightbox="1"]')) ||
+      (attachmentLightboxEnabled && target.closest('.attachments .thumbnails a'));
+
+    if (!link) {
+      return;
+    }
+
+    var item = extractItem(link);
+    if (!item) {
       return;
     }
 
     event.preventDefault();
-    openLightbox(fullSrc, link.getAttribute('data-filename') || link.getAttribute('title') || '');
+    openLightboxForLink(link, item);
   });
 
   document.addEventListener('keydown', function (event) {
+    if (!overlay || overlay.hidden) {
+      return;
+    }
+
     if (event.key === 'Escape') {
       closeLightbox();
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      stepGallery(-1);
+    } else if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      stepGallery(1);
     }
   });
 })();

@@ -96,6 +96,48 @@ table.issues .cf-image-preview-caption {
   color: #fff;
 }
 
+.cf-lightbox-counter {
+  color: #cbd5e1;
+  font-size: 13px;
+  margin-right: 4px;
+  user-select: none;
+}
+
+.cf-lightbox-nav {
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 100000;
+  width: 44px;
+  height: 56px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.75);
+  color: #fff;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cf-lightbox-nav:hover {
+  background: rgba(51, 65, 85, 0.95);
+}
+
+.cf-lightbox-nav[hidden] {
+  display: none;
+}
+
+.cf-lightbox-prev {
+  left: 20px;
+}
+
+.cf-lightbox-next {
+  right: 20px;
+}
+
 .cf-lightbox-img {
   max-width: 92vw;
   max-height: 82vh;

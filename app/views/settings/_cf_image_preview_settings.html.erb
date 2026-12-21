@@ -21,3 +21,9 @@
   <%= hidden_field_tag 'settings[enable_lightbox]', '0' %>
   <%= check_box_tag 'settings[enable_lightbox]', '1', @settings.fetch('enable_lightbox', '1').to_s == '1' %>
 </p>
+
+<p>
+  <label for="settings_enable_attachment_lightbox"><%= l(:label_cf_image_preview_enable_attachment_lightbox) %></label>
+  <%= hidden_field_tag 'settings[enable_attachment_lightbox]', '0' %>
+  <%= check_box_tag 'settings[enable_attachment_lightbox]', '1', @settings.fetch('enable_attachment_lightbox', '1').to_s == '1' %>
+</p>

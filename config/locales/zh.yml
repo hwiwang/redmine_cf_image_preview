@@ -2,4 +2,5 @@ zh:
   label_cf_image_preview_thumbnail_size: 详情页预览最大尺寸
   label_cf_image_preview_list_max_height: 列表页预览最大高度
   label_cf_image_preview_show_filename: 图片下方显示文件名下载链接
-  label_cf_image_preview_enable_lightbox: 启用点击弹窗查看大图
+  label_cf_image_preview_enable_lightbox: 启用自定义字段图片弹窗查看大图
+  label_cf_image_preview_enable_attachment_lightbox: 启用底部附件缩略图弹窗查看大图

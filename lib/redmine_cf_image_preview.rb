@@ -56,4 +56,8 @@ module RedmineCfImagePreview
   def self.enable_lightbox?
     settings.fetch('enable_lightbox', '1').to_s == '1'
   end
+
+  def self.enable_attachment_lightbox?
+    settings.fetch('enable_attachment_lightbox', '1').to_s == '1'
+  end
 end

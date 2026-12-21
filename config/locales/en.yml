@@ -2,4 +2,5 @@ en:
   label_cf_image_preview_thumbnail_size: Detail preview max size
   label_cf_image_preview_list_max_height: List view max height
   label_cf_image_preview_show_filename: Show filename download link below image
-  label_cf_image_preview_enable_lightbox: Enable click-to-zoom lightbox
+  label_cf_image_preview_enable_lightbox: Enable click-to-zoom lightbox for custom fields
+  label_cf_image_preview_enable_attachment_lightbox: Enable click-to-zoom lightbox for attachment thumbnails
