@@ -4,9 +4,27 @@
   var scriptEl =
     document.currentScript ||
     document.querySelector('script[src*="cf_image_preview"]');
+  var metaEl = document.querySelector('meta[name="redmine-cf-image-preview"]');
 
-  var cfLightboxEnabled = !scriptEl || scriptEl.getAttribute('data-cf-lightbox') !== '0';
-  var attachmentLightboxEnabled = !scriptEl || scriptEl.getAttribute('data-attachment-lightbox') !== '0';
+  function resolveFlag(attrName, defaultValue) {
+    if (metaEl && metaEl.hasAttribute(attrName)) {
+      return metaEl.getAttribute(attrName) !== '0';
+    }
+    if (scriptEl && scriptEl.hasAttribute(attrName)) {
+      return scriptEl.getAttribute(attrName) !== '0';
+    }
+    if (metaEl && typeof metaEl.content === 'string') {
+      var parts = metaEl.content.split(':');
+      var idx = attrName === 'data-cf-lightbox' ? 0 : 1;
+      if (parts[idx] === '0' || parts[idx] === '1') {
+        return parts[idx] === '1';
+      }
+    }
+    return defaultValue;
+  }
+
+  var cfLightboxEnabled = resolveFlag('data-cf-lightbox', true);
+  var attachmentLightboxEnabled = resolveFlag('data-attachment-lightbox', true);
 
   var IMAGE_EXT_RE = /\.(jpe?g|jpe|jfif|png|gif|bmp|webp|avif|svg|ico|tiff?|heic|heif)$/i;
   var PDF_EXT_RE = /\.pdf$/i;
@@ -14,12 +32,19 @@
   var overlay = null;
   var imgEl = null;
   var pdfEl = null;
+  var fallbackEl = null;
+  var fallbackTitleEl = null;
+  var fallbackDescEl = null;
+  var fallbackOpenEl = null;
+  var fallbackDownloadEl = null;
   var titleEl = null;
   var counterEl = null;
   var openTabEl = null;
   var downloadEl = null;
   var prevBtn = null;
   var nextBtn = null;
+  var pdfLoadTimer = null;
+  var pdfRequestToken = 0;
 
   var galleryItems = [];
   var currentIndex = -1;
@@ -205,6 +230,44 @@
     pdfEl.className = 'cf-lightbox-pdf';
     pdfEl.title = 'PDF Preview';
     pdfEl.hidden = true;
+    pdfEl.addEventListener('load', function () {
+      handlePdfFrameLoad();
+    });
+    pdfEl.addEventListener('error', function () {
+      showPdfFallback('浏览器或安全策略阻止了内嵌 PDF 预览，请使用下方按钮打开或下载原文件。');
+    });
+
+    fallbackEl = document.createElement('div');
+    fallbackEl.className = 'cf-lightbox-fallback';
+    fallbackEl.hidden = true;
+
+    fallbackTitleEl = document.createElement('div');
+    fallbackTitleEl.className = 'cf-lightbox-fallback-title';
+    fallbackTitleEl.textContent = '无法在弹窗内预览该 PDF';
+
+    fallbackDescEl = document.createElement('p');
+    fallbackDescEl.className = 'cf-lightbox-fallback-desc';
+
+    var fallbackActions = document.createElement('div');
+    fallbackActions.className = 'cf-lightbox-fallback-actions';
+
+    fallbackOpenEl = document.createElement('a');
+    fallbackOpenEl.className = 'cf-lightbox-btn cf-lightbox-btn-primary';
+    fallbackOpenEl.textContent = '新标签页打开';
+    fallbackOpenEl.target = '_blank';
+    fallbackOpenEl.rel = 'noopener noreferrer';
+
+    fallbackDownloadEl = document.createElement('a');
+    fallbackDownloadEl.className = 'cf-lightbox-btn';
+    fallbackDownloadEl.textContent = '下载 PDF';
+    fallbackDownloadEl.setAttribute('download', '');
+
+    fallbackActions.appendChild(fallbackOpenEl);
+    fallbackActions.appendChild(fallbackDownloadEl);
+
+    fallbackEl.appendChild(fallbackTitleEl);
+    fallbackEl.appendChild(fallbackDescEl);
+    fallbackEl.appendChild(fallbackActions);
 
     titleEl = document.createElement('div');
     titleEl.className = 'cf-lightbox-title';
@@ -213,6 +276,7 @@
     overlay.appendChild(prevBtn);
     overlay.appendChild(imgEl);
     overlay.appendChild(pdfEl);
+    overlay.appendChild(fallbackEl);
     overlay.appendChild(nextBtn);
     overlay.appendChild(titleEl);
 
@@ -225,10 +289,50 @@
     document.body.appendChild(overlay);
   }
 
+  function clearPdfTimer() {
+    if (pdfLoadTimer) {
+      window.clearTimeout(pdfLoadTimer);
+      pdfLoadTimer = null;
+    }
+  }
+
+  function showPdfFallback(message) {
+    clearPdfTimer();
+    if (!fallbackEl) {
+      return;
+    }
+    fallbackDescEl.textContent =
+      message || '可能是 CSP / X-Frame-Options 限制或下载超时，请直接在新标签页打开或下载。';
+    fallbackEl.hidden = false;
+  }
+
+  function handlePdfFrameLoad() {
+    clearPdfTimer();
+    if (!pdfEl || pdfEl.hidden || !pdfEl.getAttribute('src')) {
+      return;
+    }
+    try {
+      var doc = pdfEl.contentDocument;
+      if (doc && doc.body && doc.body.childElementCount === 0 && !doc.body.textContent.trim()) {
+        showPdfFallback('PDF 内嵌视图返回空内容，可能被安全策略拦截，请在新标签页打开或下载。');
+      }
+    } catch (_securityErr) {
+      // 跨域或受限文档无法读取 contentDocument，交由浏览器原生查看器处理
+    }
+  }
+
   function renderCurrentItem() {
     var item = galleryItems[currentIndex];
     if (!item) {
       return;
+    }
+
+    clearPdfTimer();
+    pdfRequestToken += 1;
+    var activeToken = pdfRequestToken;
+
+    if (fallbackEl) {
+      fallbackEl.hidden = true;
     }
 
     if (item.type === 'pdf') {
@@ -237,6 +341,12 @@
       pdfEl.hidden = false;
       pdfEl.src = item.src;
       pdfEl.title = item.filename || 'PDF Preview';
+      pdfLoadTimer = window.setTimeout(function () {
+        if (activeToken !== pdfRequestToken || !overlay || overlay.hidden || pdfEl.hidden) {
+          return;
+        }
+        showPdfFallback('PDF 预览超时或被拦截，可点击下方按钮在新标签页打开或下载。');
+      }, 6000);
     } else {
       pdfEl.hidden = true;
       pdfEl.removeAttribute('src');
@@ -248,10 +358,14 @@
     titleEl.textContent = item.filename || '';
     openTabEl.href = item.src;
     downloadEl.href = item.src;
+    fallbackOpenEl.href = item.src;
+    fallbackDownloadEl.href = item.src;
     if (item.filename) {
       downloadEl.setAttribute('download', item.filename);
+      fallbackDownloadEl.setAttribute('download', item.filename);
     } else {
       downloadEl.setAttribute('download', '');
+      fallbackDownloadEl.setAttribute('download', '');
     }
 
     var multi = galleryItems.length > 1;
@@ -296,11 +410,16 @@
     if (!overlay || overlay.hidden) {
       return;
     }
+    clearPdfTimer();
+    pdfRequestToken += 1;
     overlay.hidden = true;
     imgEl.hidden = true;
     imgEl.removeAttribute('src');
     pdfEl.hidden = true;
     pdfEl.removeAttribute('src');
+    if (fallbackEl) {
+      fallbackEl.hidden = true;
+    }
     galleryItems = [];
     currentIndex = -1;
   }

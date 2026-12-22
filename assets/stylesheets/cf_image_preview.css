@@ -157,8 +157,49 @@ table.issues .cf-image-preview-caption {
 }
 
 .cf-lightbox-img[hidden],
-.cf-lightbox-pdf[hidden] {
+.cf-lightbox-pdf[hidden],
+.cf-lightbox-fallback[hidden] {
   display: none;
+}
+
+.cf-lightbox-fallback {
+  max-width: 460px;
+  padding: 24px 28px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.cf-lightbox-fallback-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.cf-lightbox-fallback-desc {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #cbd5e1;
+}
+
+.cf-lightbox-fallback-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cf-lightbox-btn-primary {
+  background: #2563eb;
+  border-color: #3b82f6;
+}
+
+.cf-lightbox-btn-primary:hover {
+  background: #1d4ed8;
 }
 
 .cf-lightbox-title {
