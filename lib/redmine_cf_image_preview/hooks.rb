@@ -11,32 +11,16 @@ module RedmineCfImagePreview
       ]
 
       if RedmineCfImagePreview.enable_lightbox? || RedmineCfImagePreview.enable_attachment_lightbox?
-        asset_path =
-          if respond_to?(:javascript_path)
-            javascript_path('cf_image_preview', plugin: 'redmine_cf_image_preview')
-          else
-            "/plugin_assets/redmine_cf_image_preview/javascripts/cf_image_preview.js"
-          end
-
-        script_tag = content_tag(
-          :script,
-          '',
-          src: asset_path,
-          defer: true,
-          'data-cf-lightbox': cf_flag,
-          'data-attachment-lightbox': attachment_flag
-        )
-        config_meta = content_tag(
+        config_meta = tag(
           :meta,
-          nil,
           name: 'redmine-cf-image-preview',
           content: "#{cf_flag}:#{attachment_flag}",
-          'data-cf-lightbox': cf_flag,
-          'data-attachment-lightbox': attachment_flag
+          'data-cf-lightbox' => cf_flag,
+          'data-attachment-lightbox' => attachment_flag
         )
 
-        tags << script_tag
         tags << config_meta
+        tags << javascript_include_tag('cf_image_preview', plugin: 'redmine_cf_image_preview', defer: true)
       end
 
       tags.join("\n").html_safe

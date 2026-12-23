@@ -45,6 +45,8 @@
   var nextBtn = null;
   var pdfLoadTimer = null;
   var pdfRequestToken = 0;
+  var activePdfBlobUrl = null;
+  var activePdfAbortController = null;
 
   var galleryItems = [];
   var currentIndex = -1;
@@ -296,8 +298,32 @@
     }
   }
 
+  function releasePdfResources() {
+    clearPdfTimer();
+    if (activePdfAbortController) {
+      try {
+        activePdfAbortController.abort();
+      } catch (_err) {
+        // ignore abort error
+      }
+      activePdfAbortController = null;
+    }
+    if (activePdfBlobUrl) {
+      try {
+        URL.revokeObjectURL(activePdfBlobUrl);
+      } catch (_err) {
+        // ignore revoke error
+      }
+      activePdfBlobUrl = null;
+    }
+  }
+
   function showPdfFallback(message) {
     clearPdfTimer();
+    if (pdfEl) {
+      pdfEl.hidden = true;
+      pdfEl.removeAttribute('src');
+    }
     if (!fallbackEl) {
       return;
     }
@@ -306,19 +332,66 @@
     fallbackEl.hidden = false;
   }
 
-  function handlePdfFrameLoad() {
-    clearPdfTimer();
-    if (!pdfEl || pdfEl.hidden || !pdfEl.getAttribute('src')) {
+  function loadPdfWithBlob(item, activeToken) {
+    var fetchOpts = { credentials: 'same-origin' };
+    if (typeof AbortController === 'function') {
+      activePdfAbortController = new AbortController();
+      fetchOpts.signal = activePdfAbortController.signal;
+    }
+
+    pdfLoadTimer = window.setTimeout(function () {
+      if (activeToken !== pdfRequestToken || !overlay || overlay.hidden) {
+        return;
+      }
+      showPdfFallback('PDF 预览超时或被拦截，可点击下方按钮在新标签页打开或下载。');
+    }, 10000);
+
+    if (typeof window.fetch !== 'function' || typeof window.Blob !== 'function' || typeof URL.createObjectURL !== 'function') {
+      pdfEl.hidden = false;
+      pdfEl.src = item.src;
+      pdfEl.title = item.filename || 'PDF Preview';
       return;
     }
-    try {
-      var doc = pdfEl.contentDocument;
-      if (doc && doc.body && doc.body.childElementCount === 0 && !doc.body.textContent.trim()) {
-        showPdfFallback('PDF 内嵌视图返回空内容，可能被安全策略拦截，请在新标签页打开或下载。');
-      }
-    } catch (_securityErr) {
-      // 跨域或受限文档无法读取 contentDocument，交由浏览器原生查看器处理
-    }
+
+    window.fetch(item.src, fetchOpts)
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error('HTTP ' + response.status);
+        }
+        var contentType = (response.headers && response.headers.get('content-type')) || '';
+        if (contentType.toLowerCase().indexOf('text/html') !== -1) {
+          throw new Error('Unexpected HTML response');
+        }
+        return response.arrayBuffer();
+      })
+      .then(function (buffer) {
+        if (activeToken !== pdfRequestToken || !overlay || overlay.hidden) {
+          return;
+        }
+        if (!buffer || buffer.byteLength === 0) {
+          throw new Error('Empty PDF');
+        }
+        var blob = new Blob([buffer], { type: 'application/pdf' });
+        activePdfBlobUrl = URL.createObjectURL(blob);
+        pdfEl.hidden = false;
+        pdfEl.src = activePdfBlobUrl;
+        pdfEl.title = item.filename || 'PDF Preview';
+        openTabEl.href = activePdfBlobUrl;
+        fallbackOpenEl.href = activePdfBlobUrl;
+      })
+      .catch(function (err) {
+        if (activeToken !== pdfRequestToken || !overlay || overlay.hidden) {
+          return;
+        }
+        if (err && err.name === 'AbortError') {
+          return;
+        }
+        showPdfFallback('PDF 加载失败，请使用下方按钮在新标签页打开或下载原文件。');
+      });
+  }
+
+  function handlePdfFrameLoad() {
+    clearPdfTimer();
   }
 
   function renderCurrentItem() {
@@ -327,7 +400,7 @@
       return;
     }
 
-    clearPdfTimer();
+    releasePdfResources();
     pdfRequestToken += 1;
     var activeToken = pdfRequestToken;
 
@@ -338,15 +411,9 @@
     if (item.type === 'pdf') {
       imgEl.hidden = true;
       imgEl.removeAttribute('src');
-      pdfEl.hidden = false;
-      pdfEl.src = item.src;
-      pdfEl.title = item.filename || 'PDF Preview';
-      pdfLoadTimer = window.setTimeout(function () {
-        if (activeToken !== pdfRequestToken || !overlay || overlay.hidden || pdfEl.hidden) {
-          return;
-        }
-        showPdfFallback('PDF 预览超时或被拦截，可点击下方按钮在新标签页打开或下载。');
-      }, 6000);
+      pdfEl.hidden = true;
+      pdfEl.removeAttribute('src');
+      loadPdfWithBlob(item, activeToken);
     } else {
       pdfEl.hidden = true;
       pdfEl.removeAttribute('src');
@@ -410,7 +477,7 @@
     if (!overlay || overlay.hidden) {
       return;
     }
-    clearPdfTimer();
+    releasePdfResources();
     pdfRequestToken += 1;
     overlay.hidden = true;
     imgEl.hidden = true;
@@ -464,6 +531,16 @@
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       stepGallery(1);
+    }
+  });
+
+  document.addEventListener('securitypolicyviolation', function (event) {
+    if (!overlay || overlay.hidden || !pdfEl || pdfEl.hidden) {
+      return;
+    }
+    var directive = (event.violatedDirective || event.effectiveDirective || '').toLowerCase();
+    if (directive.indexOf('frame-src') !== -1 || directive.indexOf('child-src') !== -1) {
+      showPdfFallback('当前站点的 CSP 安全策略阻止了内嵌 PDF 预览，请点击下方按钮在新标签页打开或下载。');
     }
   });
 })();

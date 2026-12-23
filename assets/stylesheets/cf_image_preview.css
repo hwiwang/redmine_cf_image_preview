@@ -77,7 +77,10 @@ table.issues .cf-image-preview-caption {
   z-index: 100000;
 }
 
-.cf-lightbox-btn {
+.cf-lightbox-btn,
+a.cf-lightbox-btn,
+a.cf-lightbox-btn:link,
+a.cf-lightbox-btn:visited {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -91,9 +94,11 @@ table.issues .cf-image-preview-caption {
   cursor: pointer;
 }
 
-.cf-lightbox-btn:hover {
+.cf-lightbox-btn:hover,
+a.cf-lightbox-btn:hover {
   background: rgba(51, 65, 85, 0.95);
   color: #fff;
+  text-decoration: none;
 }
 
 .cf-lightbox-counter {
